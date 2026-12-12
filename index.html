@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smart Attendance</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Scan the QR code and record your attendance.">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Attendance">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{
+  --base:#0b1220; --text:#f2f6ff; --muted:rgba(242,246,255,.72);
+  --glass:rgba(255,255,255,.12); --glass-strong:rgba(255,255,255,.2);
+  --edge:rgba(255,255,255,.3); --field:rgba(255,255,255,.1);
+  --accent:#5eead4; --accent-ink:#06211d; --err:#ffb4a9; --ok:#86efac;
+  --b1:#14b8a6; --b2:#7c5cff; --b3:#ffb86b;
+}
+@media (prefers-color-scheme:light){
+  :root{
+    --base:#e8eefc; --text:#10192e; --muted:rgba(16,25,46,.72);
+    --glass:rgba(255,255,255,.45); --glass-strong:rgba(255,255,255,.7);
+    --edge:rgba(255,255,255,.85); --field:rgba(255,255,255,.55);
+    --accent:#0f766e; --accent-ink:#fff; --err:#b3261e; --ok:#157347;
+  }
+}
+*{box-sizing:border-box}
+html{height:100%}
+body{
+  margin:0;min-height:100%;background:var(--base);color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45;
+  padding:max(20px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom));
+  display:flex;align-items:center;justify-content:center;overflow-x:hidden;
+}
+.blob{position:fixed;border-radius:50%;filter:blur(70px);opacity:.75;z-index:0;pointer-events:none}
+.b1{width:60vmax;height:60vmax;background:var(--b1);top:-22vmax;left:-18vmax}
+.b2{width:55vmax;height:55vmax;background:var(--b2);bottom:-20vmax;right:-16vmax}
+.b3{width:34vmax;height:34vmax;background:var(--b3);top:38%;left:56%;opacity:.5}
+@media (prefers-reduced-motion:no-preference){
+  .b3{animation:drift 22s ease-in-out infinite alternate}
+  @keyframes drift{to{transform:translate(-18vmax,-10vmax)}}
+}
+main{position:relative;z-index:1;width:100%;max-width:440px}
+.glass{
+  background:var(--glass);border:1px solid var(--edge);border-radius:28px;
+  -webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%);
+  box-shadow:0 20px 50px rgba(5,10,30,.35), inset 0 1px 0 rgba(255,255,255,.35);
+  padding:26px 22px;
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .glass{background:var(--glass-strong)}
+}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px}
+h1{font-size:1.6rem;line-height:1.15;margin:0;font-weight:700;letter-spacing:-.01em}
+.sub{margin:6px 0 18px;color:var(--muted);font-size:.97rem}
+label{display:block;font-weight:600;font-size:.92rem;margin:14px 0 6px}
+input{
+  width:100%;padding:14px 16px;font:inherit;color:var(--text);
+  background:var(--field);border:1px solid var(--edge);border-radius:16px;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+}
+input::placeholder{color:var(--muted);opacity:.7}
+input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn{
+  width:100%;margin-top:22px;padding:15px;font:inherit;font-weight:700;font-size:1.05rem;
+  background:var(--accent);color:var(--accent-ink);border:0;border-radius:16px;cursor:pointer;
+  box-shadow:0 8px 22px rgba(20,184,166,.35);
+}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.chip{
+  flex:none;padding:9px 14px;font:inherit;font-size:.9rem;font-weight:600;color:var(--text);
+  background:var(--glass-strong);border:1px solid var(--edge);border-radius:999px;cursor:pointer;
+}
+.msg{margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--field);border:1px solid var(--edge);font-size:.95rem}
+.msg.ok{color:var(--ok)} .msg.err{color:var(--err)}
+.hint{color:var(--muted);font-size:.84rem;margin:14px 0 0}
+.foot{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.foot .chip{flex:1 1 auto}
+dialog{
+  border:1px solid var(--edge);border-radius:28px;padding:22px;max-width:340px;width:calc(100% - 36px);
+  background:var(--glass-strong);color:var(--text);text-align:center;
+  -webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%);
+}
+dialog::backdrop{background:rgba(5,10,30,.45);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+#qr{background:#fff;border-radius:18px;padding:12px;margin:14px auto}
+#qr svg{display:block;width:100%;height:auto}
+.url{font-size:.8rem;color:var(--muted);word-break:break-all}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+
+<main>
+  <section class="glass">
+    <header>
+      <h1>Record your attendance</h1>
+      <button class="chip" id="qrBtn" type="button">Show QR</button>
+    </header>
+    <p class="sub">Enter your details. Your name is added to the attendance sheet right away.</p>
+
+    <form id="f" novalidate>
+      <label for="name">Full name</label>
+      <input id="name" autocomplete="name" maxlength="80" placeholder="Ahmad bin Ali" required>
+      <label for="matric">Matric number</label>
+      <input id="matric" autocapitalize="characters" autocomplete="off" maxlength="30" placeholder="A12345" required>
+      <label for="phone">Phone number</label>
+      <input id="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="012-3456789" required>
+      <button class="btn" id="submit" type="submit">Submit attendance</button>
+    </form>
+    <div id="msg" class="msg" role="status" hidden></div>
+    <p class="hint">Sending again with the same matric number on the same day updates your entry instead of adding a second row.</p>
+    <div class="foot">
+      <button class="chip" id="install" type="button" hidden>Install app</button>
+      <span class="hint" id="iosHint" hidden>On iPhone: tap Share, then Add to Home Screen.</span>
+    </div>
+  </section>
+</main>
+
+<dialog id="qrDlg">
+  <strong>Scan to record attendance</strong>
+  <div id="qr"></div>
+  <div class="url" id="qrUrl"></div>
+  <button class="chip" id="qrClose" type="button" style="margin-top:14px">Close</button>
+</dialog>
+
+<script src="qrcode.js"></script>
+<script>
+/* ============ SETTINGS ============ */
+// Paste your Google Apps Script web app URL here (ends with /exec). See README.
+var SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw8XeQY0Zhl3ECflq9VvuSzMqwL7t48IBAXpK3F8sUVoZ__Eq2jcntGoMW0ZFErzLE/exec";
+/* ================================== */
+
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var QKEY='attendance-pending-v1';
+
+  function show(t,k){var m=$('msg');m.textContent=t;m.className='msg '+k;m.hidden=false;}
+  function configured(){return /^https:\/\/script\.google(usercontent)?\.com\//.test(SCRIPT_URL);}
+
+  function getQ(){try{return JSON.parse(localStorage.getItem(QKEY)||'[]');}catch(e){return [];}}
+  function setQ(q){try{localStorage.setItem(QKEY,JSON.stringify(q));}catch(e){}}
+
+  async function send(rec){
+    var res=await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(rec)});
+    var j=await res.json();
+    if(!j.ok) throw Object.assign(new Error(j.error||'rejected'),{fatal:true});
+    return j;
+  }
+  async function flush(){
+    if(!configured()||!navigator.onLine) return 0;
+    var q=getQ(),left=[],sent=0;
+    for(var i=0;i<q.length;i++){
+      try{await send(q[i]);sent++;}
+      catch(e){ if(!e.fatal) left.push(q[i]); }
+    }
+    setQ(left); return sent;
+  }
+
+  $('f').addEventListener('submit',async function(ev){
+    ev.preventDefault();
+    var name=$('name').value.trim().replace(/\s+/g,' ');
+    var matric=$('matric').value.trim().toUpperCase().replace(/\s+/g,'');
+    var phone=$('phone').value.trim();
+    if(name.length<2) return show('Enter your full name.','err');
+    if(!/^[A-Z0-9][A-Z0-9\-\/.]{2,29}$/.test(matric)) return show('Enter a valid matric number. Use letters, numbers, - / or .','err');
+    if(!/^\+?[0-9][0-9\-\s]{6,18}$/.test(phone)) return show('Enter a valid phone number, for example 012-3456789.','err');
+    if(!configured()) return show('This page is not connected to a spreadsheet yet. Ask the organizer to finish setup.','err');
+
+    var rec={name:name,matric:matric,phone:phone,ts:new Date().toISOString()};
+    var b=$('submit'); b.disabled=true; b.textContent='Sending…';
+    try{
+      await send(rec);
+      show('Attendance recorded for '+name+'. You can close this page.','ok');
+      $('f').reset();
+    }catch(e){
+      if(e.fatal){ show('The sheet rejected this entry. Check your details and try again.','err'); }
+      else{
+        var q=getQ(); q.push(rec); setQ(q);
+        show('No connection. Your entry is saved on this phone and will be sent when you are back online. Keep this page installed or open it again later.','err');
+        $('f').reset();
+      }
+    }
+    b.disabled=false; b.textContent='Submit attendance';
+  });
+
+  window.addEventListener('online',function(){flush().then(function(n){if(n) show('Saved entries sent to the sheet.','ok');});});
+  flush();
+
+  /* QR for this page */
+  var dlg=$('qrDlg');
+  $('qrBtn').onclick=function(){
+    var url=location.origin+location.pathname;
+    try{
+      var qr=qrcode(0,'M'); qr.addData(url); qr.make();
+      $('qr').innerHTML=qr.createSvgTag({cellSize:6,margin:0,scalable:true});
+    }catch(e){ $('qr').textContent='Could not make QR code.'; }
+    $('qrUrl').textContent=url;
+    if(dlg.showModal) dlg.showModal(); else dlg.setAttribute('open','');
+  };
+  $('qrClose').onclick=function(){ dlg.close?dlg.close():dlg.removeAttribute('open'); };
+  dlg.addEventListener('click',function(e){ if(e.target===dlg) $('qrClose').click(); });
+
+  /* PWA install */
+  var deferred=null;
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;$('install').hidden=false;});
+  $('install').onclick=async function(){ if(!deferred) return; deferred.prompt(); await deferred.userChoice; deferred=null; $('install').hidden=true; };
+  var ios=/iphone|ipad|ipod/i.test(navigator.userAgent), standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  if(ios && !standalone) $('iosHint').hidden=false;
+
+  if('serviceWorker' in navigator){ window.addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
+})();
+</script>
+</body>
+</html>
